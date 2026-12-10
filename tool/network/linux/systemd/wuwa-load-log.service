@@ -1,0 +1,20 @@
+[Unit]
+Description=Wuwa multiplayer load measurements
+After=wuwa-signaling.service wuwa-turn.service
+
+[Service]
+User=wuwa
+Group=wuwa
+ExecStart=/usr/bin/python3 /usr/local/lib/wuwa/load_log.py record
+LogsDirectory=wuwa-load
+LogsDirectoryMode=0750
+UMask=0027
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

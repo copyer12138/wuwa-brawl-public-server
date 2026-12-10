@@ -1,0 +1,27 @@
+# Private-network test only. Substitute the two placeholders outside Git.
+# Do not expose this LAN peer allowlist as a public TURN policy.
+listening-ip=LAN_IPV4
+relay-ip=LAN_IPV4
+listening-port=34780
+min-port=49200
+max-port=49263
+realm=wuwa-test
+fingerprint
+use-auth-secret
+static-auth-secret=GENERATED_SECRET
+no-tls
+no-dtls
+no-cli
+no-tcp-relay
+no-multicast-peers
+denied-peer-ip=0.0.0.0-255.255.255.255
+allowed-peer-ip=LAN_PEER_RANGE
+total-quota=32
+user-quota=16
+max-bps=2000000
+bps-capacity=10000000
+stale-nonce=600
+relay-threads=2
+log-file=stdout
+simple-log
+pidfile=/tmp/turnserver.pid

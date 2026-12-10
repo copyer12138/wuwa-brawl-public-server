@@ -1,0 +1,22 @@
+[Unit]
+Description=Wuwa TURN relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wuwa
+Group=wuwa
+ExecStart=/usr/bin/turnserver -c /etc/wuwa-brawl/turnserver.conf
+RuntimeDirectory=wuwa-turn
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

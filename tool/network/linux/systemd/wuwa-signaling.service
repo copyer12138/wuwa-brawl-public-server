@@ -1,0 +1,26 @@
+[Unit]
+Description=Wuwa room signaling (loopback only)
+After=network.target
+
+[Service]
+User=wuwa
+Group=wuwa
+WorkingDirectory=/opt/wuwa-brawl-server
+Environment=GODOT_BIN=/opt/wuwa-brawl-server/runtime/godot
+Environment=WUWA_TURN_CONFIG=/etc/wuwa-brawl/turn-credentials.json
+Environment=HOME=/var/lib/wuwa-signaling
+EnvironmentFile=/etc/wuwa-brawl/signaling.env
+ExecStart=/bin/sh /opt/wuwa-brawl-server/tool/network/linux/run_signaling.sh
+StateDirectory=wuwa-signaling
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

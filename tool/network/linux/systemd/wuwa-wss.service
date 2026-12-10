@@ -1,0 +1,25 @@
+[Unit]
+Description=Wuwa TLS signaling gateway
+After=network-online.target wuwa-signaling.service
+Wants=network-online.target wuwa-signaling.service
+
+[Service]
+User=wuwa
+Group=wuwa
+WorkingDirectory=/opt/wuwa-brawl-server
+ExecStartPre=/opt/wuwa-brawl-server/.venv/bin/python /opt/wuwa-brawl-server/0-src/server/wss_gateway.py /etc/wuwa-brawl/gateway.json --check-config
+ExecStart=/opt/wuwa-brawl-server/.venv/bin/python /opt/wuwa-brawl-server/0-src/server/wss_gateway.py /etc/wuwa-brawl/gateway.json
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
