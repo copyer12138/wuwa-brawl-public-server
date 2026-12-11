@@ -73,7 +73,7 @@ class Directory:
 
     async def snapshot(self):
         async def read(name, node):
-            kind, s = await self.call(node, "status")
+            kind, s = await self.call(node, "status", include_active=True)
             if (kind == "region_status" and s.get("id") == name and isinstance(s.get("content_version"), str)
                     and type(s.get("pressure")) in (int, float) and math.isfinite(s["pressure"]) and s["pressure"] >= 0
                     and type(s.get("limit")) in (int, float) and 1 <= s["limit"] <= 32
@@ -102,7 +102,10 @@ class Directory:
                   if r.get("visibility") == "public" and r.get("content_version") == version}
         available = [n for n, s in compatible.items() if not self.nodes[n].get("drain") and s["pressure"] < 1]
         if kind == "list_rooms":
-            return "rooms", {"rooms": [r for _, r in list(public.values())[:100]], "can_create_room": bool(available)}
+            show_active = body.get("include_active") is True
+            rows = [r for _, r in public.values() if show_active or r.get("phase", "selection") == "selection"]
+            rows.sort(key=lambda r: (r.get("phase", "selection") != "selection", r["players"] >= r["capacity"]))
+            return "rooms", {"rooms": rows[:100], "can_create_room": bool(available)}
         if kind == "join_room":
             if "room_id" not in body and isinstance(body.get("code"), str):
                 code = body["code"]

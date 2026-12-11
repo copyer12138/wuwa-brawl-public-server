@@ -154,11 +154,11 @@ func _receive(id: int, message: Dictionary) -> void:
 					return
 				var entries: Array = []
 				for room: Dictionary in rooms.values():
-					if room.visibility == "public" and room.version == body.content_version and room.phase == "selection":
+					if room.visibility == "public" and room.version == body.content_version and (room.phase == "selection" or body.get("include_active") == true):
 						entries.append({"room_id": room.session, "name": room.name, "players": room.members.size(),
-							"capacity": room.capacity, "visibility": "public", "content_version": room.version})
+							"capacity": room.capacity, "visibility": "public", "content_version": room.version, "phase": room.phase})
 				if body.get("measure_latency") == true and not entries.is_empty():
-					_begin_directory(id, request, entries)
+					_begin_directory(id, request, entries, body.get("include_active") == true)
 				else:
 					_send(id, "rooms", {"rooms": entries}, request)
 			"create_room": _create(id, request, body)
@@ -211,11 +211,11 @@ func _probe_latency(id: int) -> void:
 	_latency_probes[id] = {"nonce": nonce, "started": now, "rtt": -1}
 	_send(id, "latency_probe", {"nonce": nonce})
 
-func _begin_directory(id: int, request: int, entries: Array) -> void:
+func _begin_directory(id: int, request: int, entries: Array, include_active: bool) -> void:
 	_probe_latency(id)
 	for entry: Dictionary in entries:
-		_probe_latency(rooms[entry.room_id].members[1])
-	_directory_waiters[id] = {"request": request, "entries": entries, "deadline": Time.get_ticks_msec() + 1500}
+		if entry.phase == "selection": _probe_latency(rooms[entry.room_id].members[1])
+	_directory_waiters[id] = {"request": request, "entries": entries, "include_active": include_active, "deadline": Time.get_ticks_msec() + 1500}
 
 func _finish_directories(now: int) -> void:
 	for id in _directory_waiters.keys():
@@ -228,10 +228,17 @@ func _finish_directories(now: int) -> void:
 		var result: Array = []
 		for entry: Dictionary in waiting.entries:
 			var current: Dictionary = rooms.get(entry.room_id, {})
-			if current.is_empty() or current.phase != "selection": continue
+			if current.is_empty(): continue
+			if current.phase != "selection":
+				if waiting.include_active:
+					var active := entry.duplicate()
+					active.merge({"phase": current.phase, "players": current.members.size(), "capacity": current.capacity}, true)
+					result.append(active)
+				continue
 			var host_rtt: int = _latency_probes.get(current.members[1], {}).get("rtt", -1)
 			pending = pending or host_rtt < 0
 			var measured := entry.duplicate()
+			measured["phase"] = current.phase
 			measured["players"] = current.members.size()
 			measured["capacity"] = current.capacity
 			measured["latency_kind"] = "signaling_estimate"

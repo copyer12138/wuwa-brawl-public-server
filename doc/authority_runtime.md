@@ -1,6 +1,6 @@
 # 为 Web 自建服安装战斗运行包
 
-正式 Web 由服务器模拟战斗。当前仓库随附 `battle-v181-uppercut-release-facing` 的 Linux x86_64 战斗运行包，引擎为 Godot 4.7.2。服主克隆服务端仓库即可取得匹配的战斗包和 SHA-256 清单。
+正式 Web 由服务器模拟战斗。当前仓库随附 `battle-v181-uppercut-release-facing` 的第二版 Linux x86_64 战斗运行包，引擎为 Godot 4.7.2。服主克隆服务端仓库即可取得匹配的战斗包和 SHA-256 清单。
 
 ## 安装
 
@@ -11,7 +11,7 @@
    ```sh
    cd /opt/wuwa-brawl-server
    (cd releases/linux-x86_64 && sha256sum -c SHA256SUMS) &&
-     sudo tar -xzf releases/linux-x86_64/wuwa-authority-battle-v181-uppercut-release-facing-linux-x86_64.tar.gz &&
+     sudo tar -xzf releases/linux-x86_64/wuwa-authority-battle-v181-uppercut-release-facing-r2-linux-x86_64.tar.gz &&
      sha256sum -c SHA256SUMS
    ```
 

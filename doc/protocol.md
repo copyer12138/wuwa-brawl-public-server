@@ -190,3 +190,7 @@ rooms 每项可选 latency_kind=signaling_estimate、ping（整数毫秒，超�
 展示资料经 feature 层 WebRTC RPC 同步，不进入信令摘要；字段、权限和缓存见 [Toy 入口与玩家资料](https://github.com/copyer12138/wuwa-brawl/blob/develop/doc/toy-web/access_and_profiles.md)。
 
 WSS 网关可在可信上游返回的 `room_joined.payload` 增加可选能力 `route_log_v=1`。显式线路测试包据此发送协议 v2 的 `route_sample`，请求号固定为 0。网关消费该消息，不向 Godot 或其他玩家转发。载荷恰含 `session_id,peer,state,route,rtt_ms,tx,rx,connect_ms`。peer 表示远端，发送者取自该连接已获准的身份，只接受同房的房主—成员链路。状态为 WebRTC 连接状态或 unknown，路径为 direct、relay、unknown。时间单位为毫秒，收发为 DataChannel 累计字节，未提供的测量为 null。每连接另限突发 20 条、每秒恢复 2 条额度，过期和不合法的测量直接忽略。旧网页可忽略能力字段。
+
+## 公开房间的阶段
+
+大厅通过 `list_rooms.include_active=true` 请求展示正在加载、对战和结算的公开房间，行摘要的 `phase` 分别为 `loading`、`playing`、`results`。缺省只返回选角中的公开房间。节点按实际阶段检查列表加入和按码加入，开局后返回 `room_locked`。
