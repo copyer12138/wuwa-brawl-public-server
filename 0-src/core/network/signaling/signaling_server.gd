@@ -152,15 +152,11 @@ func _receive(id: int, message: Dictionary) -> void:
 				if body.has("measure_latency") and not body.measure_latency is bool:
 					_error(id, request, "invalid_room_configuration")
 					return
-				var entries: Array = []
-				for room: Dictionary in rooms.values():
-					if room.visibility == "public" and room.version == body.content_version and (room.phase == "selection" or body.get("include_active") == true):
-						entries.append({"room_id": room.session, "name": room.name, "players": room.members.size(),
-							"capacity": room.capacity, "visibility": "public", "content_version": room.version, "phase": room.phase})
+				var entries := directory_entries(body.content_version, body)
 				if body.get("measure_latency") == true and not entries.is_empty():
-					_begin_directory(id, request, entries, body.get("include_active") == true)
+					_begin_directory(id, request, entries.keys(), body.get("include_active") == true)
 				else:
-					_send(id, "rooms", {"rooms": entries}, request)
+					_send(id, "rooms", {"rooms": entries.values()}, request)
 			"create_room": _create(id, request, body)
 			"join_room": _join(id, request, body)
 		return
@@ -211,11 +207,28 @@ func _probe_latency(id: int) -> void:
 	_latency_probes[id] = {"nonce": nonce, "started": now, "rtt": -1}
 	_send(id, "latency_probe", {"nonce": nonce})
 
-func _begin_directory(id: int, request: int, entries: Array, include_active: bool) -> void:
+func directory_entries(version: String, options: Dictionary) -> Dictionary:
+	var entries := {}
+	for room: Dictionary in rooms.values():
+		if room.version != version or (room.phase != "selection" and options.get("include_active") != true):
+			continue
+		if room.visibility == "private" and options.get("include_private") != true:
+			continue
+		entries[room.session] = _directory_summary(room)
+	return entries
+
+func _directory_summary(room: Dictionary) -> Dictionary:
+	# Private entries only need a stable display ID. Keep the session and invite code in the room.
+	var display_id: String = room.session if room.visibility == "public" else room.session.sha256_text()
+	return {"room_id": display_id, "name": room.name, "players": room.members.size(),
+		"capacity": room.capacity, "visibility": room.visibility, "content_version": room.version, "phase": room.phase}
+
+func _begin_directory(id: int, request: int, sessions: Array, include_active: bool) -> void:
 	_probe_latency(id)
-	for entry: Dictionary in entries:
-		if entry.phase == "selection": _probe_latency(rooms[entry.room_id].members[1])
-	_directory_waiters[id] = {"request": request, "entries": entries, "include_active": include_active, "deadline": Time.get_ticks_msec() + 1500}
+	for session in sessions:
+		var room: Dictionary = rooms[session]
+		if room.visibility == "public" and room.phase == "selection": _probe_latency(room.members[1])
+	_directory_waiters[id] = {"request": request, "sessions": sessions, "include_active": include_active, "deadline": Time.get_ticks_msec() + 1500}
 
 func _finish_directories(now: int) -> void:
 	for id in _directory_waiters.keys():
@@ -226,24 +239,17 @@ func _finish_directories(now: int) -> void:
 		var viewer_rtt: int = _latency_probes.get(id, {}).get("rtt", -1)
 		var pending := viewer_rtt < 0
 		var result: Array = []
-		for entry: Dictionary in waiting.entries:
-			var current: Dictionary = rooms.get(entry.room_id, {})
+		for session in waiting.sessions:
+			var current: Dictionary = rooms.get(session, {})
 			if current.is_empty(): continue
-			if current.phase != "selection":
-				if waiting.include_active:
-					var active := entry.duplicate()
-					active.merge({"phase": current.phase, "players": current.members.size(), "capacity": current.capacity}, true)
-					result.append(active)
-				continue
+			if current.phase != "selection" and not waiting.include_active: continue
+			var measured := _directory_summary(current)
+			result.append(measured)
+			if current.phase != "selection" or current.visibility == "private": continue
 			var host_rtt: int = _latency_probes.get(current.members[1], {}).get("rtt", -1)
 			pending = pending or host_rtt < 0
-			var measured := entry.duplicate()
-			measured["phase"] = current.phase
-			measured["players"] = current.members.size()
-			measured["capacity"] = current.capacity
 			measured["latency_kind"] = "signaling_estimate"
 			measured["ping"] = mini(9999, viewer_rtt + host_rtt) if viewer_rtt >= 0 and host_rtt >= 0 else -1
-			result.append(measured)
 		if pending and now < int(waiting.deadline): continue
 		_directory_waiters.erase(id)
 		_send(id, "rooms", {"rooms": result}, waiting.request)

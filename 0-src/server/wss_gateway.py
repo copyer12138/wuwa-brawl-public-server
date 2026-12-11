@@ -295,6 +295,7 @@ def make_app(config, community=None):
     quality_salt = os.urandom(32) if not community and os.getenv("WUWA_NETWORK_QUALITY") == "1" else None
     # One configured gateway owns all official regions' Toy window sessions.
     accounts = {}
+    population = {}
     account_sockets = set()
     account_admission = Admission(config)
 
@@ -427,7 +428,7 @@ def make_app(config, community=None):
         if (expires and time.time() >= expires) or not hmac.compare_digest(
                 request.match_info["token"].encode(), token.encode()):
             raise web.HTTPNotFound()
-        ws = web.WebSocketResponse(max_msg_size=128, heartbeat=20, compress=False)
+        ws = web.WebSocketResponse(max_msg_size=4096, heartbeat=20, compress=False)
         if not ws.can_prepare(request).ok:
             raise web.HTTPBadRequest()
         budget = request["source_budget"]
@@ -436,6 +437,19 @@ def make_app(config, community=None):
         budget["active"] += 1
         account_sockets.add(ws)
         account = None
+        region = ""
+        def select_region(new_region):
+            nonlocal region
+            if region == new_region:
+                return
+            if region:
+                population[region] -= 1
+                if not population[region]:
+                    del population[region]
+            region = new_region
+            if region:
+                population[region] = population.get(region, 0) + 1
+
         try:
             await ws.prepare(request)
             msg = await ws.receive(timeout=5)
@@ -448,12 +462,40 @@ def make_app(config, community=None):
                 return ws
             accounts[account] = ws
             await ws.send_str("allowed")
-            # Native WebSocket heartbeat also works in background browser tabs.
-            # No other application messages are part of the login protocol.
-            await ws.receive(timeout=max(.1, expires - time.time()) if expires else None)
+            # Older clients ignore frames after 'allowed'. New clients wait for this
+            # capability before sending anything to a gateway running the old protocol.
+            await ws.send_str("presence_ready")
+            messages = Bucket(24, 4, time.monotonic())
+            while not expires or time.time() < expires:
+                msg = await ws.receive(timeout=max(.1, expires - time.time()) if expires else None)
+                if msg.type != WSMsgType.TEXT:
+                    break
+                if not messages.take(time.monotonic()):
+                    await ws.close(code=1008)
+                    break
+                try:
+                    data = json.loads(msg.data)
+                except (ValueError, RecursionError):
+                    break
+                if not isinstance(data, dict):
+                    break
+                if data.get("type") == "select":
+                    key = data.get("region")
+                    if not isinstance(key, str) or (key and not re.fullmatch(r"[0-9a-f]{64}", key)):
+                        break
+                    select_region(key)
+                elif data.get("type") == "counts":
+                    keys, seq = data.get("regions"), data.get("id")
+                    if (type(seq) is not int or not 0 < seq <= 2147483647 or not isinstance(keys, list)
+                            or len(keys) > 40 or any(not isinstance(k, str) or not re.fullmatch(r"[0-9a-f]{64}", k) for k in keys)):
+                        break
+                    await ws.send_json({"id": seq, "counts": {k: population.get(k, 0) for k in keys}})
+                else:
+                    break
         except (asyncio.TimeoutError, ConnectionError):
             pass
         finally:
+            select_region("")
             if accounts.get(account) is ws:
                 del accounts[account]
             account_sockets.discard(ws)

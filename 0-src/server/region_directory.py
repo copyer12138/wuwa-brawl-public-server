@@ -73,7 +73,7 @@ class Directory:
 
     async def snapshot(self):
         async def read(name, node):
-            kind, s = await self.call(node, "status", include_active=True)
+            kind, s = await self.call(node, "status", include_active=True, include_private=True)
             if (kind == "region_status" and s.get("id") == name and isinstance(s.get("content_version"), str)
                     and type(s.get("pressure")) in (int, float) and math.isfinite(s["pressure"]) and s["pressure"] >= 0
                     and type(s.get("limit")) in (int, float) and 1 <= s["limit"] <= 32
@@ -98,13 +98,16 @@ class Directory:
         compatible = {n: s for n, s in states.items() if s and s["content_version"] == version}
         if not compatible:
             return "error", {"reason": "protocol_mismatch" if any(states.values()) else "service_unavailable"}
-        public = {r["room_id"]: (n, r) for n, s in compatible.items() for r in s["rooms"]
-                  if r.get("visibility") == "public" and r.get("content_version") == version}
+        rooms = {r["room_id"]: (n, r) for n, s in compatible.items() for r in s["rooms"]
+                 if r.get("visibility") in ("public", "private") and r.get("content_version") == version}
         available = [n for n, s in compatible.items() if not self.nodes[n].get("drain") and s["pressure"] < 1]
         if kind == "list_rooms":
             show_active = body.get("include_active") is True
-            rows = [r for _, r in public.values() if show_active or r.get("phase", "selection") == "selection"]
-            rows.sort(key=lambda r: (r.get("phase", "selection") != "selection", r["players"] >= r["capacity"]))
+            show_private = body.get("include_private") is True
+            rows = [r for _, r in rooms.values() if (show_private or r["visibility"] == "public")
+                    and (show_active or r.get("phase", "selection") == "selection")]
+            rows.sort(key=lambda r: (r.get("phase", "selection") != "selection", r["visibility"] == "private",
+                                     r["players"] >= r["capacity"]))
             return "rooms", {"rooms": rows[:100], "can_create_room": bool(available)}
         if kind == "join_room":
             if "room_id" not in body and isinstance(body.get("code"), str):
@@ -115,7 +118,8 @@ class Directory:
                 elif re.fullmatch(r"[A-Z0-9]{1,4}-[0-9A-F]{8}", code):
                     name = code.split("-", 1)[0]
             elif isinstance(body.get("room_id"), str) and "code" not in body:
-                name = public.get(body["room_id"], (None,))[0]
+                target = rooms.get(body["room_id"])
+                name = target[0] if target and target[1]["visibility"] == "public" else None
             else:
                 name = None
             if name not in self.nodes:

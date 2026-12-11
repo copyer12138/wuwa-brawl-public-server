@@ -31,13 +31,30 @@ async def run():
         duplicate, answer = await enter("c"*64)
         assert answer == "occupied"
         await duplicate.close()
+        east, south = "1" * 64, "2" * 64
+        async def counts(socket):
+            await socket.send_json({"type": "counts", "id": 1, "regions": [east, south]})
+            reply = await socket.receive_json(timeout=2)
+            assert reply["id"] == 1
+            return list(reply["counts"].values())
+        assert await owner.receive_str() == await other.receive_str() == "presence_ready"
+        await owner.send_json({"type": "select", "region": east})
+        assert await counts(owner) == [1, 0]
+        await other.send_json({"type": "select", "region": east})
+        await other.send_json({"type": "select", "region": east})
+        assert await counts(other) == [2, 0]
+        await owner.send_json({"type": "select", "region": south})
+        assert await counts(owner) == [1, 1]
         await owner.close()
         replacement, answer = await enter("c"*64)
         assert answer == "allowed"
-        await replacement.close()
+        assert await replacement.receive_str() == "presence_ready"
+        assert await counts(replacement) == [1, 0]
         # Abrupt transport loss releases its claim as well.
         other._response.connection.transport.abort()
         await asyncio.sleep(.1)
+        assert await counts(replacement) == [0, 0]
+        await replacement.close()
         replacement, answer = await enter("e"*64)
         assert answer == "allowed"
         await replacement.close()

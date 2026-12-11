@@ -48,6 +48,10 @@ func run() -> void:
 	var session: String = room.session_id
 	send(guest, "list_rooms", {"content_version": "test-v1"})
 	check((await response(guest, "rooms")).get("rooms") == [], "Private rooms hidden")
+	send(guest, "list_rooms", {"content_version": "test-v1", "include_private": true})
+	var listed: Array = (await response(guest, "rooms")).get("rooms", [])
+	check(listed.size() == 1 and listed[0].visibility == "private" and listed[0].name == room.name
+		and listed[0].room_id != session and not listed[0].has("code"), "Private list rows contain display information only")
 	send(guest, "join_room", {"content_version": "test-v1", "room_id": room.room_id})
 	check((await response(guest, "error")).get("reason") == "room_not_found", "Cannot bypass private admission by room ID")
 	send(guest, "join_room", {"content_version": "old-version", "code": room.code})
